@@ -89,7 +89,12 @@ if database_url:
             "PASSWORD": unquote(parsed.password or ""), "HOST": parsed.hostname or "",
             "PORT": parsed.port or "5432",
             "CONN_MAX_AGE": int(os.environ.get("DB_CONN_MAX_AGE", "0")),
-            "OPTIONS": {"sslmode": os.environ.get("DB_SSLMODE", query.get("sslmode", ["require"])[0])},
+            # Supabase's transaction pooler does not support prepared statements.
+            # Psycopg 3 enables auto-prepare by default, so disable it here.
+            "OPTIONS": {
+                "sslmode": os.environ.get("DB_SSLMODE", query.get("sslmode", ["require"])[0]),
+                "prepare_threshold": None,
+            },
         }
     else:
         raise RuntimeError("DATABASE_URL must use a PostgreSQL URL; omit it for local SQLite.")
@@ -149,3 +154,4 @@ if not DEBUG:
     SECURE_HSTS_SECONDS = int(os.environ.get("SECURE_HSTS_SECONDS", "0"))
     SECURE_HSTS_INCLUDE_SUBDOMAINS = os.environ.get("SECURE_HSTS_INCLUDE_SUBDOMAINS", "false").lower() in {"1", "true", "yes"}
     SECURE_HSTS_PRELOAD = os.environ.get("SECURE_HSTS_PRELOAD", "false").lower() in {"1", "true", "yes"}
+
