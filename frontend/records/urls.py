@@ -4,6 +4,9 @@ from . import views
 app_name = 'records'
 
 urlpatterns = [
+    path('login/', views.login_view, name='login'),
+    path('logout/', views.logout_view, name='logout'),
+    path('assistant/', views.ai_assistant, name='ai_assistant'),
     path('', views.dashboard, name='dashboard'),
     path('students/', views.list_students, name='list_students'),
     path('add/', views.add_student, name='add_student'),
@@ -13,4 +16,5 @@ urlpatterns = [
     path('delete/<str:student_id>/', views.delete_student, name='delete_student'),
     path('results/', views.result_summary, name='result_summary'),
     path('export/', views.export_results, name='export_results'),
+    path('export/csv/', views.export_results_csv, name='export_results_csv'),
 ]

@@ -3,18 +3,28 @@ Django settings for srms_project project.
 """
 
 from pathlib import Path
+import os
+from urllib.parse import unquote, urlparse
 import sys
 
 BASE_DIR = Path(__file__).resolve().parent.parent
 
+from dotenv import load_dotenv
+load_dotenv(BASE_DIR / ".env")
+
 sys.path.append(str(BASE_DIR.parent / "backend"))
 
 # SECURITY
-SECRET_KEY = "django-insecure-_fdg(+au@qm9&&r+phgiwm((5qp31d-oi4+l(#0i88@bk0wb(w"
+DEBUG = os.environ.get("DJANGO_DEBUG", "false").lower() in {"1", "true", "yes"}
+SECRET_KEY = os.environ.get("DJANGO_SECRET_KEY")
+if not SECRET_KEY:
+    if not DEBUG:
+        raise RuntimeError("DJANGO_SECRET_KEY must be set when DEBUG is disabled.")
+    SECRET_KEY = "unsafe-local-development-key-change-me"
+elif not DEBUG and len(SECRET_KEY) < 50:
+    raise RuntimeError("DJANGO_SECRET_KEY must contain at least 50 characters in production.")
 
-DEBUG = False
-
-ALLOWED_HOSTS = ["*"]
+ALLOWED_HOSTS = [host.strip() for host in os.environ.get("DJANGO_ALLOWED_HOSTS", "localhost,127.0.0.1").split(",") if host.strip()]
 
 # Application definition
 
@@ -66,6 +76,20 @@ DATABASES = {
         "NAME": BASE_DIR / "db.sqlite3",
     }
 }
+database_url = os.environ.get("DATABASE_URL")
+if database_url:
+    parsed = urlparse(database_url)
+    if parsed.scheme in {"postgres", "postgresql"}:
+        DATABASES["default"] = {
+            "ENGINE": "django.db.backends.postgresql",
+            "NAME": parsed.path.lstrip("/"), "USER": unquote(parsed.username or ""),
+            "PASSWORD": unquote(parsed.password or ""), "HOST": parsed.hostname or "",
+            "PORT": parsed.port or "5432",
+            "CONN_MAX_AGE": int(os.environ.get("DB_CONN_MAX_AGE", "60")),
+            "OPTIONS": {"sslmode": os.environ.get("DB_SSLMODE", "prefer")},
+        }
+    else:
+        raise RuntimeError("DATABASE_URL must use a PostgreSQL URL; omit it for local SQLite.")
 
 # Password validation
 
@@ -104,3 +128,21 @@ STATICFILES_STORAGE = (
 )
 
 DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"
+CSRF_TRUSTED_ORIGINS = [origin.strip() for origin in os.environ.get("CSRF_TRUSTED_ORIGINS", "").split(",") if origin.strip()]
+
+LOGIN_URL = "records:login"
+LOGIN_REDIRECT_URL = "records:dashboard"
+LOGOUT_REDIRECT_URL = "records:login"
+
+if not DEBUG:
+    SECURE_CONTENT_TYPE_NOSNIFF = True
+    SESSION_COOKIE_HTTPONLY = True
+    SESSION_COOKIE_SECURE = True
+    CSRF_COOKIE_HTTPONLY = True
+    CSRF_COOKIE_SECURE = True
+    SECURE_REFERRER_POLICY = "same-origin"
+    X_FRAME_OPTIONS = "DENY"
+    SECURE_SSL_REDIRECT = os.environ.get("SECURE_SSL_REDIRECT", "true").lower() in {"1", "true", "yes"}
+    SECURE_HSTS_SECONDS = int(os.environ.get("SECURE_HSTS_SECONDS", "0"))
+    SECURE_HSTS_INCLUDE_SUBDOMAINS = os.environ.get("SECURE_HSTS_INCLUDE_SUBDOMAINS", "false").lower() in {"1", "true", "yes"}
+    SECURE_HSTS_PRELOAD = os.environ.get("SECURE_HSTS_PRELOAD", "false").lower() in {"1", "true", "yes"}

@@ -8,9 +8,9 @@
         <h1 class="fw-bold mb-1" style="letter-spacing:-0.03em">Student Records</h1>
         <p class="text-muted mb-0" style="font-size:0.875rem">{{ students|length }} records found</p>
     </div>
-    <a href="{% url 'records:add_student' %}" class="btn btn-primary-custom">
+    {% if user.is_staff or user.srms_profile.role == 'faculty' %}<a href="{% url 'records:add_student' %}" class="btn btn-primary-custom">
         <i class="fa-solid fa-plus me-1"></i> Add Student
-    </a>
+    </a>{% endif %}
 </div>
 
 {% if students %}
@@ -24,7 +24,7 @@
                     <th style="width:14%">Total</th>
                     <th style="width:14%">Percentage</th>
                     <th style="width:10%">Grade</th>
-                    <th style="width:20%" class="text-end">Actions</th>
+                    {% if user.is_staff or user.srms_profile.role == 'faculty' %}<th style="width:20%" class="text-end">Actions</th>{% endif %}
                 </tr>
             </thead>
             <tbody>
@@ -43,7 +43,7 @@
                                 {{ student.grade }}
                             </span>
                         </td>
-                        <td class="text-end">
+                        {% if user.is_staff or user.srms_profile.role == 'faculty' %}<td class="text-end">
                             <div class="d-inline-flex gap-1">
                                 <a href="{% url 'records:student_details' student.id %}" class="btn btn-sm btn-secondary-custom border-0 px-2" title="View" style="background:transparent">
                                     <i class="fa-solid fa-eye" style="font-size:0.8rem"></i>
@@ -74,12 +74,12 @@
                                         </div>
                                         <div class="modal-footer border-top p-3">
                                             <button type="button" class="btn btn-secondary-custom" data-bs-dismiss="modal">Cancel</button>
-                                            <a href="{% url 'records:delete_student' student.id %}" class="btn px-3 fw-bold text-white" style="background:var(--danger);border:none;border-radius:var(--radius-sm)">Delete</a>
+                                            <form method="post" action="{% url 'records:delete_student' student.id %}">{% csrf_token %}<button type="submit" class="btn px-3 fw-bold text-white" style="background:var(--danger);border:none;border-radius:var(--radius-sm)">Delete</button></form>
                                         </div>
                                     </div>
                                 </div>
                             </div>
-                        </td>
+                        </td>{% endif %}
                     </tr>
                 {% endfor %}
             </tbody>
@@ -91,9 +91,9 @@
     <div class="mb-3"><i class="fa-solid fa-users-slash fs-1" style="color:var(--text-muted);opacity:0.4"></i></div>
     <h4 class="fw-bold mb-2">No Student Records</h4>
     <p class="text-muted col-md-6 mx-auto mb-4" style="font-size:0.875rem">Add students to create records and view analytics.</p>
-    <a href="{% url 'records:add_student' %}" class="btn btn-primary-custom">
+    {% if user.is_staff or user.srms_profile.role == 'faculty' %}<a href="{% url 'records:add_student' %}" class="btn btn-primary-custom">
         <i class="fa-solid fa-user-plus me-1"></i> Add First Student
-    </a>
+    </a>{% endif %}
 </div>
 {% endif %}
 {% endblock %}

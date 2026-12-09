@@ -22,7 +22,7 @@
         <div class="stat-card">
             <div>
                 <div class="stat-label">Class Average</div>
-                <div class="stat-val" style="font-size:1.5rem" data-counter="{{ avg_percentage }}" data-float="true">{{ avg_percentage }}%</div>
+                <div class="stat-val" style="font-size:1.5rem" data-counter="{{ avg_percentage }}" data-float="true">{{ avg_percentage|floatformat:2 }}%</div>
             </div>
             <div class="stat-icon"><i class="fa-solid fa-chart-simple"></i></div>
         </div>
