@@ -1,0 +1,2 @@
+[tool.vercel]
+entrypoint = "frontend.srms_project.wsgi:application"
