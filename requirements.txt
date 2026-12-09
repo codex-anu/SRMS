@@ -1,0 +1,2 @@
+# Vercel builds from the repository root so the legacy grading module remains available.
+-r frontend/requirements-postgres.txt

@@ -84,7 +84,7 @@
             </div>
 
             <!-- Actions -->
-            <div class="d-flex justify-content-end gap-2 pt-3" style="border-top:1px solid var(--border-color)">
+            {% if user.is_staff or user.srms_profile.role == 'faculty' %}<div class="d-flex justify-content-end gap-2 pt-3" style="border-top:1px solid var(--border-color)">
                 <a href="{% url 'records:update_student' student.id %}" class="btn btn-secondary-custom">
                     <i class="fa-solid fa-pen me-1"></i> Edit
                 </a>
@@ -92,11 +92,13 @@
                     <i class="fa-solid fa-trash me-1"></i> Delete
                 </button>
             </div>
+            {% endif %}
         </div>
     </div>
 </div>
 
 <!-- Delete Modal -->
+{% if user.is_staff or user.srms_profile.role == 'faculty' %}
 <div class="modal fade" id="deleteModal{{ student.id }}" tabindex="-1" aria-labelledby="deleteModalLabel{{ student.id }}" aria-hidden="true">
     <div class="modal-dialog modal-dialog-centered">
         <div class="modal-content border-0 shadow-lg" style="border-radius:var(--radius-lg)">
@@ -114,9 +116,10 @@
             </div>
             <div class="modal-footer border-top p-3">
                 <button type="button" class="btn btn-secondary-custom" data-bs-dismiss="modal">Cancel</button>
-                <a href="{% url 'records:delete_student' student.id %}" class="btn px-3 fw-bold text-white" style="background:var(--danger);border:none;border-radius:var(--radius-sm)">Delete</a>
+                <form method="post" action="{% url 'records:delete_student' student.id %}">{% csrf_token %}<button type="submit" class="btn px-3 fw-bold text-white" style="background:var(--danger);border:none;border-radius:var(--radius-sm)">Delete</button></form>
             </div>
         </div>
     </div>
 </div>
+{% endif %}
 {% endblock %}

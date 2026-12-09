@@ -1,0 +1,15 @@
+{% extends 'records/index.html' %}
+{% block title %}Sign in - SRMS{% endblock %}
+{% block content %}
+<div class="row justify-content-center"><div class="col-md-6 col-lg-5">
+    <div class="srms-card reveal">
+        <h1 class="h3 fw-bold mb-2">Sign in to SRMS</h1>
+        <p class="text-muted mb-4">Use your assigned administrator, faculty, or student account.</p>
+        <form method="post">{% csrf_token %}
+            <div class="mb-3"><label class="form-label form-label-custom" for="username">Username</label><input class="form-control form-control-custom" id="username" name="username" autocomplete="username" required></div>
+            <div class="mb-4"><label class="form-label form-label-custom" for="password">Password</label><input class="form-control form-control-custom" id="password" name="password" type="password" autocomplete="current-password" required></div>
+            <button class="btn btn-primary-custom w-100" type="submit">Sign in</button>
+        </form>
+    </div>
+</div></div>
+{% endblock %}

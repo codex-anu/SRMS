@@ -1,0 +1,15 @@
+[project]
+name = "srms"
+version = "2.0.0"
+requires-python = ">=3.10"
+dependencies = [
+  "Django==5.2.6",
+  "gunicorn==23.0.0",
+  "whitenoise==6.9.0",
+  "psycopg[binary]>=3.2,<4",
+  "python-dotenv>=1,<2",
+]
+
+[tool.vercel]
+entrypoint = "frontend.srms_project.wsgi:application"
+
