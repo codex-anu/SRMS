@@ -52,11 +52,22 @@ class StudentProfile(models.Model):
 
 
 class AcademicTerm(models.Model):
+    RTU_CBCS_2018 = "rtu_btech_cbcs_2018"
+    RTU_CBCS_2020 = "rtu_btech_cbcs_2020"
+    SCHEME_CHOICES = ((RTU_CBCS_2018, "RTU B.Tech CBCS 2018-19 scheme"),
+                      (RTU_CBCS_2020, "RTU B.Tech CBCS 2020-21 scheme"))
+    REPEAT_LATEST = "latest_attempt"
+    REPEAT_ALL_PASSED = "all_passed_attempts"
+    REPEAT_CHOICES = ((REPEAT_LATEST, "Use latest appearance per course (application policy)"),
+                      (REPEAT_ALL_PASSED, "Count all passing appearances (application policy)"))
     name = models.CharField(max_length=80)
     academic_year = models.CharField(max_length=20)
     starts_on = models.DateField(null=True, blank=True)
     ends_on = models.DateField(null=True, blank=True)
     is_active = models.BooleanField(default=False)
+    semester_number = models.PositiveSmallIntegerField(null=True, blank=True)
+    scheme = models.CharField(max_length=40, choices=SCHEME_CHOICES, default=RTU_CBCS_2020)
+    repeat_attempt_policy = models.CharField(max_length=24, choices=REPEAT_CHOICES, default=REPEAT_LATEST)
 
     class Meta:
         ordering = ("-academic_year", "name")
@@ -67,13 +78,15 @@ class AcademicTerm(models.Model):
 
 
 class Subject(models.Model):
-    code = models.CharField(max_length=20, unique=True)
+    code = models.CharField(max_length=20)
     name = models.CharField(max_length=120)
     term = models.ForeignKey(AcademicTerm, on_delete=models.PROTECT, related_name="subjects")
     maximum_marks = models.PositiveSmallIntegerField(default=100, validators=[MaxValueValidator(1000), MinValueValidator(1)])
+    credits = models.DecimalField(max_digits=4, decimal_places=1, default=0, validators=[MinValueValidator(0)])
 
     class Meta:
         ordering = ("code",)
+        constraints = [models.UniqueConstraint(fields=("term", "code"), name="unique_subject_code_per_term")]
 
     def __str__(self):
         return f"{self.code} — {self.name}"
@@ -83,10 +96,32 @@ class TermResult(models.Model):
     student = models.ForeignKey(Student, on_delete=models.CASCADE, related_name="term_results")
     term = models.ForeignKey(AcademicTerm, on_delete=models.PROTECT, related_name="results")
     subject_marks = models.JSONField(default=dict)
+    legacy_subject_marks = models.JSONField(default=dict, blank=True)
     calculated_at = models.DateTimeField(auto_now=True)
+    calculation_snapshot = models.JSONField(default=dict, blank=True)
 
     class Meta:
         constraints = [models.UniqueConstraint(fields=("student", "term"), name="unique_student_term_result")]
+
+
+class TermResultEntry(models.Model):
+    class Status(models.TextChoices):
+        GRADED = "graded", "Graded"
+        ABSENT = "absent", "Absent"
+        INCOMPLETE = "incomplete", "Incomplete"
+
+    result = models.ForeignKey(TermResult, on_delete=models.CASCADE, related_name="entries")
+    subject = models.ForeignKey(Subject, on_delete=models.PROTECT, related_name="result_entries")
+    raw_marks = models.DecimalField(max_digits=7, decimal_places=2, null=True, blank=True)
+    status = models.CharField(max_length=12, choices=Status.choices, default=Status.GRADED)
+    grade = models.CharField(max_length=4, blank=True)
+    grade_point = models.DecimalField(max_digits=4, decimal_places=1, null=True, blank=True)
+    attempt_number = models.PositiveSmallIntegerField(default=1)
+    snapshot = models.JSONField(default=dict, blank=True)
+
+    class Meta:
+        constraints = [models.UniqueConstraint(fields=("result", "subject"), name="unique_result_subject_entry")]
+
 
 
 class AuditEvent(models.Model):

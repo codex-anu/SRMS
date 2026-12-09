@@ -1,6 +1,6 @@
 # Student Result Management System
 
-SRMS is a Django application for managing student results, viewing class analytics, and producing reports. This upgrade keeps the existing template theme and five-subject grading policy while moving persistence into Django's database.
+SRMS is a Django application for managing student results, viewing class analytics, and producing reports. It keeps the existing template theme and legacy five-mark grading path while adding term-specific courses and an RTU CBCS GPA workflow.
 
 ## Requirements
 
@@ -21,6 +21,8 @@ python manage.py runserver
 ```
 
 The administrator created with `createsuperuser` can sign in at `/login/` and manage terms, subjects, student records, and role profiles at `/admin/`. Create faculty and student users under **Student profiles**; each student profile must be linked to that student's record. Use unique strong passwords and avoid shared accounts.
+
+Faculty and administrators can use **Academic Setup** to create terms and add as many subjects as needed, then use **Semester Results** to record marks and the official awarded grade. Students see only results belonging to their linked record. **GPA Calculator** is available to every signed-in SRMS role and does not save calculator input. RTU scheme applicability, grade mapping, formulas, rounding, and repeat-attempt policy are described in [RTU academic policy](docs/rtu-academic-policy.md).
 
 ## Migrating existing records
 

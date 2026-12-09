@@ -14,3 +14,4 @@ env/
 
 # Database (optional)
 db.sqlite3
+frontend/staticfiles/

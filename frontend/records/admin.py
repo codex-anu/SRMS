@@ -1,6 +1,6 @@
 from django.contrib import admin
 
-from .models import AcademicTerm, AuditEvent, Student, StudentProfile, Subject, TermResult
+from .models import AcademicTerm, AuditEvent, Student, StudentProfile, Subject, TermResult, TermResultEntry
 
 
 @admin.register(Student)
@@ -19,9 +19,40 @@ class StudentProfileAdmin(admin.ModelAdmin):
     filter_horizontal = ("authorized_students",)
 
 
-admin.site.register(AcademicTerm)
-admin.site.register(Subject)
-admin.site.register(TermResult)
+@admin.register(AcademicTerm)
+class AcademicTermAdmin(admin.ModelAdmin):
+    list_display = ("name", "academic_year", "semester_number", "scheme", "repeat_attempt_policy", "is_active")
+    list_filter = ("scheme", "repeat_attempt_policy", "is_active")
+    search_fields = ("name", "academic_year")
+
+
+@admin.register(Subject)
+class SubjectAdmin(admin.ModelAdmin):
+    list_display = ("code", "name", "term", "maximum_marks", "credits")
+    list_filter = ("term",)
+    search_fields = ("code", "name")
+
+
+class TermResultEntryInline(admin.TabularInline):
+    model = TermResultEntry
+    extra = 0
+    readonly_fields = ("subject", "raw_marks", "status", "grade", "grade_point", "attempt_number", "snapshot")
+    can_delete = False
+
+    def has_add_permission(self, request, obj=None):
+        return False
+
+    def has_change_permission(self, request, obj=None):
+        return False
+
+
+@admin.register(TermResult)
+class TermResultAdmin(admin.ModelAdmin):
+    list_display = ("student", "term", "calculated_at")
+    list_filter = ("term",)
+    search_fields = ("student__student_id", "student__name")
+    readonly_fields = ("subject_marks", "legacy_subject_marks", "calculation_snapshot", "calculated_at")
+    inlines = (TermResultEntryInline,)
 
 
 @admin.register(AuditEvent)

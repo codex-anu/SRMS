@@ -40,6 +40,9 @@
                             <i class="fa-solid fa-chart-pie me-1"></i> Dashboard
                         </a>
                     </li>
+                    <li class="nav-item"><a class="nav-link nav-link-custom {% if request.resolver_match.view_name == 'records:gpa_calculator' %}active{% endif %}" href="{% url 'records:gpa_calculator' %}"><i class="fa-solid fa-calculator me-1"></i> GPA Calculator</a></li>
+                    <li class="nav-item"><a class="nav-link nav-link-custom {% if request.resolver_match.view_name == 'records:semester_results' or request.resolver_match.view_name == 'records:term_results' %}active{% endif %}" href="{% url 'records:semester_results' %}"><i class="fa-solid fa-book-open me-1"></i> Semesters</a></li>
+                    {% if user.is_staff or user.srms_profile.role == 'faculty' %}<li class="nav-item"><a class="nav-link nav-link-custom {% if request.resolver_match.view_name == 'records:academic_setup' %}active{% endif %}" href="{% url 'records:academic_setup' %}"><i class="fa-solid fa-list-check me-1"></i> Academic Setup</a></li>{% endif %}
                     <li class="nav-item">
                         <a class="nav-link nav-link-custom {% if request.resolver_match.view_name == 'records:list_students' %}active{% endif %}" href="{% url 'records:list_students' %}">
                             <i class="fa-solid fa-users-viewfinder me-1"></i> Records

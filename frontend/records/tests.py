@@ -2,8 +2,10 @@ from django.contrib.auth import get_user_model
 from django.test import TestCase
 from django.urls import reverse
 
-from .models import Student, StudentProfile
+from .models import AcademicTerm, Student, StudentProfile, Subject, TermResultEntry
 from .models import AuditEvent
+from .services.gpa import GRADE_POINTS, calculate_gpa
+from decimal import Decimal
 
 
 class StudentResultSystemTests(TestCase):
@@ -21,6 +23,20 @@ class StudentResultSystemTests(TestCase):
         self.client.logout()
         response = self.client.post(f"{reverse('records:login')}?next=https://example.invalid/", {"username": "admin", "password": "test-password"})
         self.assertRedirects(response, reverse("records:dashboard"))
+
+    def test_login_rejects_account_without_srms_role(self):
+        self.client.logout()
+        get_user_model().objects.create_user("unassigned", password="test-password")
+        response = self.client.post(reverse("records:login"), {"username": "unassigned", "password": "test-password"})
+        self.assertEqual(response.status_code, 200)
+        self.assertFalse(response.wsgi_request.user.is_authenticated)
+
+    def test_new_authenticated_routes_require_login(self):
+        self.client.logout()
+        for route in ("records:gpa_calculator", "records:semester_results"):
+            response = self.client.get(reverse(route))
+            self.assertEqual(response.status_code, 302)
+            self.assertTrue(response["Location"].startswith(reverse("records:login")))
 
     def test_dashboard_and_database_backed_list(self):
         self.assertEqual(self.client.get(reverse("records:dashboard")).status_code, 200)
@@ -128,3 +144,199 @@ class StudentResultSystemTests(TestCase):
         finally:
             import os
             os.unlink(path)
+
+
+class RTUGPACalculationTests(TestCase):
+    def setUp(self):
+        self.student = Student.objects.create(student_id="RTU001", name="Policy Test", marks=[1, 2, 3, 4, 5], total=15, percentage=3, grade="F")
+        self.admin = get_user_model().objects.create_user("gpa-admin", password="test-password", is_staff=True)
+        self.client.force_login(self.admin)
+
+    def test_official_grade_mapping(self):
+        self.assertEqual(GRADE_POINTS["A"], Decimal("8.5"))
+        self.assertEqual(GRADE_POINTS["E"], Decimal("4"))
+        self.assertEqual(GRADE_POINTS["F"], Decimal("0"))
+
+    def test_sgpa_includes_fail_grade_in_registered_credit_denominator(self):
+        result = calculate_gpa([
+            {"credits": "3", "grade_point": "8"},
+            {"credits": "1", "grade_point": "0"},
+        ])
+        self.assertEqual(result["value"], Decimal("6.00"))
+        self.assertEqual(result["numerator"], Decimal("24"))
+        self.assertEqual(result["denominator"], Decimal("4"))
+
+    def test_cgpa_excludes_backlog_grade_below_e(self):
+        result = calculate_gpa([
+            {"credits": "3", "grade_point": "8"},
+            {"credits": "4", "grade_point": "0"},
+        ], cumulative=True)
+        self.assertEqual(result["value"], Decimal("8.00"))
+        self.assertEqual(result["denominator"], Decimal("3"))
+
+    def test_incomplete_course_keeps_sgpa_pending(self):
+        result = calculate_gpa([
+            {"credits": "3", "grade_point": "8"},
+            {"credits": "2", "grade_point": "0", "status": "incomplete"},
+        ])
+        self.assertIsNone(result["value"])
+        self.assertTrue(result["pending"])
+
+    def test_zero_credit_courses_do_not_create_divide_by_zero(self):
+        result = calculate_gpa([{"credits": "0", "grade_point": "10"}])
+        self.assertIsNone(result["value"])
+        self.assertEqual(result["denominator"], Decimal("0"))
+
+    def test_rounding_is_upward_at_two_decimal_places(self):
+        result = calculate_gpa([
+            {"credits": "1", "grade_point": "8"},
+            {"credits": "2", "grade_point": "7"},
+        ])
+        self.assertEqual(result["value"], Decimal("7.34"))
+
+    def test_calculator_available_to_student_and_not_saved(self):
+        learner = get_user_model().objects.create_user("calculator-student", password="test-password")
+        StudentProfile.objects.create(user=learner, role=StudentProfile.Role.STUDENT, student=self.student)
+        self.client.force_login(learner)
+        response = self.client.post(reverse("records:gpa_calculator"), {
+            "course_count": "2", "course_0": "Math", "credits_0": "3", "grade_0": "A",
+            "course_1": "Lab", "credits_1": "1", "grade_1": "E",
+        })
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, "SGPA: 7.38")
+        self.assertEqual(self.student.term_results.count(), 0)
+
+    def test_variable_subject_semester_results_are_saved_with_audit_snapshot(self):
+        term = AcademicTerm.objects.create(name="Semester 1", academic_year="2026-27", semester_number=1)
+        subjects = [Subject.objects.create(term=term, code=f"C{i}", name=f"Course {i}", maximum_marks=100, credits=2) for i in range(7)]
+        response = self.client.post(reverse("records:term_results"), {
+            "term": str(term.pk), "student": str(self.student.pk),
+            **{f"grade_{subject.pk}": "B" for subject in subjects},
+            **{f"marks_{subject.pk}": "73.5" for subject in subjects},
+            **{f"status_{subject.pk}": "graded" for subject in subjects},
+        })
+        self.assertEqual(response.status_code, 302)
+        result = self.student.term_results.get(term=term)
+        self.assertEqual(result.entries.count(), 7)
+        self.assertEqual(result.entries.first().raw_marks, Decimal("73.50"))
+        self.assertEqual(result.entries.first().grade_point, Decimal("7.5"))
+        self.assertEqual(result.calculation_snapshot["sgpa"], "7.50")
+        self.assertEqual(self.client.get(reverse("records:semester_results")).status_code, 200)
+
+    def test_incomplete_term_result_is_preserved_and_has_pending_snapshot(self):
+        term = AcademicTerm.objects.create(name="Semester 2", academic_year="2026-27")
+        subject = Subject.objects.create(term=term, code="IC1", name="Pending", maximum_marks=100, credits=3)
+        response = self.client.post(reverse("records:term_results"), {
+            "term": str(term.pk), "student": str(self.student.pk), f"status_{subject.pk}": "incomplete",
+        })
+        self.assertEqual(response.status_code, 302)
+        entry = TermResultEntry.objects.get(result__term=term)
+        self.assertEqual(entry.grade, "IC")
+        self.assertIsNone(entry.grade_point)
+        self.assertIsNone(entry.result.calculation_snapshot["sgpa"])
+
+    def test_invalid_result_submission_does_not_create_or_overwrite(self):
+        term = AcademicTerm.objects.create(name="Semester 5", academic_year="2026-27", semester_number=5)
+        subject = Subject.objects.create(term=term, code="SAFE", name="Safe", credits=3)
+        existing = self.student.term_results.create(term=term, subject_marks={"old": "77"}, calculation_snapshot={"sgpa": "8.00"})
+        TermResultEntry.objects.create(result=existing, subject=subject, raw_marks=77, grade="A", grade_point=8.5, snapshot={"subject_code": "SAFE", "credits": "3"})
+        self.client.post(reverse("records:term_results"), {
+            "term": str(term.pk), "student": str(self.student.pk), f"status_{subject.pk}": "graded", f"grade_{subject.pk}": "invalid",
+        })
+        existing.refresh_from_db()
+        self.assertEqual(existing.subject_marks, {"old": "77"})
+        self.assertEqual(existing.entries.get().grade, "A")
+
+    def test_faculty_cannot_enter_results_for_unassigned_student(self):
+        term = AcademicTerm.objects.create(name="Semester 3", academic_year="2026-27")
+        subject = Subject.objects.create(term=term, code="T1", name="Test", credits=1)
+        faculty = get_user_model().objects.create_user("term-faculty", password="test-password")
+        StudentProfile.objects.create(user=faculty, role=StudentProfile.Role.FACULTY)
+        self.client.force_login(faculty)
+        response = self.client.post(reverse("records:term_results"), {
+            "term": str(term.pk), "student": str(self.student.pk), f"status_{subject.pk}": "graded", f"grade_{subject.pk}": "A",
+        })
+        self.assertEqual(response.status_code, 404)
+        self.assertEqual(term.results.count(), 0)
+
+    def test_faculty_term_result_list_is_scoped_to_assignments(self):
+        other = Student.objects.create(student_id="RTU999", name="Private Result", marks=[1, 1, 1, 1, 1], total=5, percentage=1, grade="F")
+        term = AcademicTerm.objects.create(name="Semester 7", academic_year="2026-27", semester_number=7)
+        self.student.term_results.create(term=term)
+        other.term_results.create(term=term)
+        faculty = get_user_model().objects.create_user("scoped-term-faculty", password="test-password")
+        profile = StudentProfile.objects.create(user=faculty, role=StudentProfile.Role.FACULTY)
+        profile.authorized_students.add(self.student)
+        self.client.force_login(faculty)
+        response = self.client.get(reverse("records:term_results"), {"term": term.pk})
+        self.assertContains(response, self.student.name)
+        self.assertNotContains(response, other.name)
+
+    def test_term_setup_allows_unbounded_subject_rows_and_is_role_protected(self):
+        self.assertEqual(self.client.get(reverse("records:academic_setup")).status_code, 200)
+        self.client.post(reverse("records:academic_setup"), {
+            "action": "term", "name": "Semester 4", "academic_year": "2026-27",
+            "semester_number": "4", "scheme": AcademicTerm.RTU_CBCS_2020,
+            "repeat_attempt_policy": AcademicTerm.REPEAT_LATEST,
+        })
+        term = AcademicTerm.objects.get(name="Semester 4")
+        for i in range(12):
+            self.client.post(reverse("records:academic_setup"), {
+                "action": "subject", "term": str(term.pk), "code": f"SUB{i}",
+                "subject_name": f"Subject {i}", "maximum_marks": "100", "credits": "3",
+            })
+        self.assertEqual(term.subjects.count(), 12)
+        learner = get_user_model().objects.create_user("setup-learner", password="test-password")
+        StudentProfile.objects.create(user=learner, role=StudentProfile.Role.STUDENT, student=self.student)
+        self.client.force_login(learner)
+        self.assertEqual(self.client.get(reverse("records:academic_setup")).status_code, 403)
+        self.assertEqual(self.client.get(reverse("records:term_results")).status_code, 403)
+
+    def test_legacy_five_mark_record_remains_unmodified_by_term_setup(self):
+        marks_before = list(self.student.marks)
+        term = AcademicTerm.objects.create(name="Legacy-safe", academic_year="2026-27", semester_number=1)
+        Subject.objects.create(term=term, code="NEW1", name="New course", credits=3)
+        self.student.refresh_from_db()
+        self.assertEqual(self.student.marks, marks_before)
+
+    def test_migration_archives_legacy_term_mark_payload_without_reinterpreting_it(self):
+        from importlib import import_module
+        from django.apps import apps
+        from django.db import connection
+        term = AcademicTerm.objects.create(name="Legacy mapping", academic_year="2024-25")
+        result = self.student.term_results.create(term=term, subject_marks={"opaque-subject-key": "73"})
+        migration = import_module("records.migrations.0007_termresult_legacy_subject_marks")
+        migration.preserve_legacy_marks(apps, type("Editor", (), {"connection": connection})())
+        result.refresh_from_db()
+        self.assertEqual(result.legacy_subject_marks, {"opaque-subject-key": "73"})
+        self.assertEqual(result.subject_marks, {"opaque-subject-key": "73"})
+
+    def test_latest_attempt_is_an_explicit_deduplication_policy(self):
+        from .services.gpa import latest_course_attempts
+        older = AcademicTerm.objects.create(name="Semester 1", academic_year="2025-26", semester_number=1)
+        newer = AcademicTerm.objects.create(name="Semester 2", academic_year="2025-26", semester_number=2)
+        course1 = Subject.objects.create(term=older, code="SAME", name="Attempt 1", credits=3)
+        course2 = Subject.objects.create(term=newer, code="SAME", name="Attempt 2", credits=3)
+        first = self.student.term_results.create(term=older)
+        second = self.student.term_results.create(term=newer)
+        TermResultEntry.objects.create(result=first, subject=course1, grade="F", grade_point=0, snapshot={"subject_code": "SAME"})
+        last = TermResultEntry.objects.create(result=second, subject=course2, grade="E", grade_point=4, snapshot={"subject_code": "SAME"})
+        self.assertEqual(latest_course_attempts(TermResultEntry.objects.select_related("result__term", "subject")), [last])
+
+    def test_variable_subject_csv_export_uses_saved_course_rows(self):
+        term = AcademicTerm.objects.create(name="Semester 6", academic_year="2026-27", semester_number=6)
+        subject = Subject.objects.create(term=term, code="DYN7", name="Dynamic Seven", credits=1)
+        result = self.student.term_results.create(term=term, calculation_snapshot={"sgpa": "9.00", "cgpa": "9.00"})
+        TermResultEntry.objects.create(result=result, subject=subject, raw_marks=95, grade="A++", grade_point=10, snapshot={"subject_code": "DYN7", "subject_name": "Dynamic Seven", "credits": "1", "maximum_marks": 100})
+        response = self.client.get(reverse("records:export_term_results_csv"))
+        self.assertContains(response, "DYN7")
+        self.assertContains(response, "Dynamic Seven")
+
+    def test_ai_provider_falls_back_and_remains_consent_gated(self):
+        from unittest.mock import patch
+        from .services.ai import answer
+        summary = {"students": 0, "average": 0, "grades": {}, "subject_averages": []}
+        with patch.dict("os.environ", {"SRMS_AI_PROVIDER": "openai-compatible", "SRMS_AI_DATA_SHARING_ALLOWED": "false", "SRMS_AI_BASE_URL": "https://invalid.example", "SRMS_AI_API_KEY": "not-a-real-key", "SRMS_AI_MODEL": "test"}):
+            self.assertEqual(answer("help", summary)[1], "privacy fallback")
+        with patch.dict("os.environ", {"SRMS_AI_PROVIDER": "openai-compatible", "SRMS_AI_DATA_SHARING_ALLOWED": "true", "SRMS_AI_BASE_URL": "https://invalid.example", "SRMS_AI_API_KEY": "not-a-real-key", "SRMS_AI_MODEL": "test"}), patch("records.services.ai.urlopen", side_effect=TimeoutError):
+            self.assertEqual(answer("help", summary)[1], "graceful fallback")
