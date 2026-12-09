@@ -4,7 +4,7 @@ Django settings for srms_project project.
 
 from pathlib import Path
 import os
-from urllib.parse import unquote, urlparse
+from urllib.parse import parse_qs, unquote, urlparse
 import sys
 
 BASE_DIR = Path(__file__).resolve().parent.parent
@@ -77,16 +77,19 @@ DATABASES = {
     }
 }
 database_url = os.environ.get("DATABASE_URL")
+if not database_url and (not DEBUG or os.environ.get("VERCEL") == "1"):
+    raise RuntimeError("DATABASE_URL must be set for production deployments; SQLite is local-development only.")
 if database_url:
     parsed = urlparse(database_url)
     if parsed.scheme in {"postgres", "postgresql"}:
+        query = parse_qs(parsed.query)
         DATABASES["default"] = {
             "ENGINE": "django.db.backends.postgresql",
             "NAME": parsed.path.lstrip("/"), "USER": unquote(parsed.username or ""),
             "PASSWORD": unquote(parsed.password or ""), "HOST": parsed.hostname or "",
             "PORT": parsed.port or "5432",
-            "CONN_MAX_AGE": int(os.environ.get("DB_CONN_MAX_AGE", "60")),
-            "OPTIONS": {"sslmode": os.environ.get("DB_SSLMODE", "prefer")},
+            "CONN_MAX_AGE": int(os.environ.get("DB_CONN_MAX_AGE", "0")),
+            "OPTIONS": {"sslmode": os.environ.get("DB_SSLMODE", query.get("sslmode", ["require"])[0])},
         }
     else:
         raise RuntimeError("DATABASE_URL must use a PostgreSQL URL; omit it for local SQLite.")
