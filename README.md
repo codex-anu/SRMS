@@ -1,65 +1,265 @@
-# Student Result Management System
+# Student Result Management System (SRMS)
 
-SRMS is a Django application for managing student results, viewing class analytics, and producing reports. It keeps the existing template theme and legacy five-mark grading path while adding term-specific courses and an RTU CBCS GPA workflow.
+A Django-based Student Result Management System for managing student records, academic terms, semester results, RTU-oriented SGPA/CGPA calculations, and academic reports.
 
-## Requirements
+> **Active development:** SRMS 2.0 is available on `feature/srms-2.0`. The default `main` branch currently contains an earlier implementation. Switch to the feature branch to use the setup and functionality described below.
 
+## Features
+
+### Student record management
+- Add, view, search, and update student records.
+- Validate marks and calculate totals, percentages, and grades.
+- Generate unique student IDs.
+- View student details and class performance summaries.
+
+### Academic management — SRMS 2.0
+- Configure academic terms, semesters, schemes, subjects, maximum marks, and credits.
+- Enter semester-wise marks, course status, and awarded grades.
+- Calculate SGPA and cumulative CGPA using configured RTU scheme and repeat-attempt policies.
+- Store calculation snapshots for traceability.
+- Use a standalone GPA calculator without saving calculator input.
+
+### Roles and access control — SRMS 2.0
+- Login-based access for administrators, faculty, and students.
+- Students can view only results linked to their own profile.
+- Faculty access is restricted to assigned student records.
+- Administrative management of users, student profiles, terms, and subjects.
+- CSRF-protected POST operations for logout and record deletion.
+
+### Reports and AI assistance
+- Dashboard metrics, grade distribution, pass/fail rates, and highest/lowest results.
+- CSV exports for student and semester results, plus a text class report.
+- Audit events for important record operations.
+- Optional AI assistant with local guidance fallback. External AI is disabled unless explicitly configured and data sharing is enabled.
+
+## Tech stack
+
+| Layer | Technology |
+|---|---|
+| Language | Python |
+| Web framework | Django 5.2 |
+| Local database | SQLite |
+| Production database | PostgreSQL |
+| Application server | Gunicorn |
+| Static files | WhiteNoise |
+| Configuration | Environment variables / `.env` |
+
+## Project structure
+
+```text
+SRMS/
+├── backend/
+│   ├── student_result_management_system.py   # Original CLI application
+│   └── student_results.txt                    # Legacy sample data
+└── frontend/
+    ├── manage.py
+    ├── requirements.txt
+    ├── requirements-local.txt
+    ├── requirements-postgres.txt
+    ├── build.sh
+    ├── srms_project/                          # Django project settings
+    └── records/
+        ├── migrations/
+        ├── services/
+        ├── templates/
+        ├── static/
+        ├── models.py
+        ├── views.py
+        ├── urls.py
+        ├── admin.py
+        └── tests.py
+```
+
+The `backend/` directory contains the original terminal-based result manager. The `frontend/` directory contains the Django web application.
+
+## Getting started
+
+### Requirements
 - Python 3.10 or later
-- SQLite locally; PostgreSQL for shared multi-worker deployments
+- Git and pip
+- SQLite for local development
 
-## Local setup (PowerShell)
+### 1. Clone and select SRMS 2.0
+
+```bash
+git clone https://github.com/codex-anu/SRMS.git
+cd SRMS
+git checkout feature/srms-2.0
+```
+
+### 2. Create a virtual environment
+
+**Windows PowerShell**
 
 ```powershell
 cd frontend
 py -m venv .venv
 .venv\Scripts\Activate.ps1
-python -m pip install -r requirements-local.txt
+```
+
+**macOS / Linux**
+
+```bash
+cd frontend
+python3 -m venv .venv
+source .venv/bin/activate
+```
+
+### 3. Install dependencies
+
+```bash
+python -m pip install --upgrade pip
+pip install -r requirements-local.txt
+```
+
+### 4. Configure local environment
+
+Copy the example environment file:
+
+**Windows PowerShell**
+```powershell
 Copy-Item .env.example .env
+```
+
+**macOS / Linux**
+```bash
+cp .env.example .env
+```
+
+The example configuration is intended for local development and uses SQLite. Replace the example secret with a unique development key. Never commit your real `.env` file or production secrets.
+
+### 5. Run migrations and create an administrator
+
+```bash
 python manage.py migrate
 python manage.py createsuperuser
+```
+
+### 6. Start the server
+
+```bash
 python manage.py runserver
 ```
 
-The administrator created with `createsuperuser` can sign in at `/login/` and manage terms, subjects, student records, and role profiles at `/admin/`. Create faculty and student users under **Student profiles**; each student profile must be linked to that student's record. Use unique strong passwords and avoid shared accounts.
+Open **http://127.0.0.1:8000/**.
 
-Faculty and administrators can use **Academic Setup** to create terms and add as many subjects as needed, then use **Semester Results** to record marks and the official awarded grade. Students see only results belonging to their linked record. **GPA Calculator** is available to every signed-in SRMS role and does not save calculator input. RTU scheme applicability, grade mapping, formulas, rounding, and repeat-attempt policy are described in [RTU academic policy](docs/rtu-academic-policy.md).
+The administrator can manage users, student profiles, terms, and subjects through Django Admin at **http://127.0.0.1:8000/admin/**. Create faculty and student accounts there, assign their role, and link each student account to the appropriate student record.
 
-## Migrating existing records
+## Using the application
 
-Back up the database and legacy text file first. Import is additive: it recalculates totals and grades using the existing grading rules, skips IDs already in the database, and does not delete or overwrite database rows.
+1. Sign in with an administrator, faculty, or student account.
+2. Administrators configure academic terms and subjects in **Academic Setup**.
+3. Faculty and administrators enter semester marks and grades in **Semester Results**.
+4. Students view results associated with their linked profile.
+5. Use **GPA Calculator** for an independent calculation; its input is not saved.
+6. Use available report pages and CSV exports according to the permissions assigned to your role.
 
-```powershell
-cd frontend
+The application includes RTU B.Tech CBCS scheme configurations. Always confirm the applicable university scheme, official grade mapping, credits, rounding, and repeat-attempt rules with the institution before treating calculated values as official academic results.
+
+## Importing legacy records
+
+SRMS 2.0 includes a command for importing records from the original text-file format. Back up the database and source file before importing.
+
+Run from the `frontend/` directory:
+
+```bash
 python manage.py migrate
 python manage.py import_legacy_results --dry-run
 python manage.py import_legacy_results
 ```
 
-Use `--source PATH` for a separately secured copy. Keep student data in approved private storage; do not attach it to issues or commit additional copies.
+Use `--source PATH` to import from a separate file. The import is additive: it skips IDs that already exist and does not delete or overwrite database records. Review the dry-run output before importing.
 
-## Roles and data access
+Student records are confidential. Use institution-approved storage and do not put real student information in public issues, commits, or test fixtures.
 
-- Administrators are Django staff/superusers.
-- Faculty accounts need a Faculty StudentProfile.
-- Student accounts need a Student StudentProfile linked to their record and can only see that record.
-- Only faculty and administrators can create, change, delete, or export records. Deletion uses a CSRF-protected POST form.
-- Faculty assignments are controlled by administrators in the profile record. Student create/update/delete/export actions append to an administrator-readable audit log. CSV export is available alongside the original text report.
+## Production deployment
 
-## Database and deployment
+Use PostgreSQL for production or shared multi-worker deployments. Install production dependencies from `frontend/`:
 
-For production, set `DJANGO_DEBUG=false`, a unique random `DJANGO_SECRET_KEY`, and exact comma-separated `DJANGO_ALLOWED_HOSTS`. Configure `DATABASE_URL` for PostgreSQL and install `requirements-postgres.txt`. Production enables secure session/CSRF cookies and HTTPS redirection by default. Set `SECURE_SSL_REDIRECT=false` only when the hosting layer already redirects HTTP to HTTPS. Set `SECURE_HSTS_SECONDS` only after confirming the domain is fully HTTPS. Run migrations as a controlled release step after a backup. See [deployment and operations](docs/deployment.md).
+```bash
+pip install -r requirements-postgres.txt
+```
 
-The existing `build.sh` collects static assets and applies migrations. Platforms with separate build/release phases should collect static assets during build and run `migrate` once in release.
+Set the following environment variables in your hosting provider:
 
-## AI assistant
+| Variable | Description |
+|---|---|
+| `DJANGO_DEBUG` | Set to `false` in production |
+| `DJANGO_SECRET_KEY` | Unique random key of at least 50 characters |
+| `DJANGO_ALLOWED_HOSTS` | Comma-separated allowed hostnames |
+| `DATABASE_URL` | PostgreSQL connection URL |
+| `CSRF_TRUSTED_ORIGINS` | Comma-separated trusted HTTPS origins, where required |
+| `SECURE_SSL_REDIRECT` | Keep enabled when HTTPS redirection is supported by the host |
+| `SECURE_HSTS_SECONDS` | Enable only after HTTPS is fully verified |
 
-Local aggregate-only guidance works by default. The summary contains no names, IDs, or row-level marks; known record names, IDs, totals, percentages, and marks are redacted from the question before external transmission. An OpenAI-compatible endpoint is used only when the provider, endpoint, model, and key are configured and `SRMS_AI_DATA_SHARING_ALLOWED=true`. Review institutional privacy requirements before enabling transmission. Provider failures fall back to local guidance.
+Optional database settings include `DB_CONN_MAX_AGE` and `DB_SSLMODE`.
 
-## Checks
+PostgreSQL URL format:
 
-```powershell
-cd frontend
-python manage.py makemigrations --check --dry-run
+```text
+postgresql://USER:PASSWORD@HOST:5432/DATABASE
+```
+
+Keep credentials and API keys in your hosting provider's secret settings. Do not commit them to the repository.
+
+The `frontend/build.sh` script installs PostgreSQL dependencies, collects static files, and applies migrations. If your platform separates build and release phases, collect static files during build and run migrations once during a controlled release after backing up the database. Do not run migrations concurrently from multiple workers.
+
+A typical Gunicorn start command (from `frontend/`) is:
+
+```bash
+gunicorn srms_project.wsgi:application
+```
+
+Configure your host to use `frontend/` as the application root, install the production requirements, provide the environment variables, and run migrations as a release step.
+
+## AI assistant and privacy
+
+Local aggregate-only guidance is available. External AI use is disabled by default. To configure an OpenAI-compatible provider, set the provider, base URL, model, and API key, then explicitly enable data sharing:
+
+```env
+SRMS_AI_DATA_SHARING_ALLOWED=true
+```
+
+Enable external sharing only after reviewing institutional privacy requirements and obtaining the necessary authorization. Keep API keys secret. The application includes redaction of known student identifiers and result values before external transmission, but this does not replace a privacy review.
+
+## Run checks
+
+Run from `frontend/`:
+
+```bash
 python manage.py check
+python manage.py makemigrations --check --dry-run
 python manage.py test
 ```
+
+## Original command-line version
+
+The legacy application can be run from the repository root:
+
+```bash
+python backend/student_result_management_system.py
+```
+
+It provides a terminal menu for adding, displaying, searching, and updating records, saving/loading results, and exporting a class report.
+
+## Contributing
+
+Contributions, bug reports, and suggestions are welcome.
+
+1. Fork the repository.
+2. Create a focused feature branch.
+3. Make your changes and add or update tests.
+4. Run the checks above.
+5. Open a pull request describing the change.
+
+Do not include real student records, database dumps, passwords, API keys, or other confidential information in contributions.
+
+## License
+
+No license file is currently specified. Unless a license is added, the project should not be assumed to grant permission for reuse, modification, or redistribution.
+
+## Author
+
+**Anuj Chandel** · [GitHub @codex-anu](https://github.com/codex-anu)
+
+[Repository](https://github.com/codex-anu/SRMS)
