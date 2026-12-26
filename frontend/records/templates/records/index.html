@@ -24,7 +24,7 @@
     </div>
 
     <!-- Navigation -->
-    <nav class="navbar navbar-expand-lg navbar-custom" role="navigation" aria-label="Main navigation">
+    {% if user.is_authenticated %}<nav class="navbar navbar-expand-lg navbar-custom" role="navigation" aria-label="Main navigation">
         <div class="container">
             <a class="navbar-brand" href="{% url 'records:dashboard' %}">
                 <i class="fa-solid fa-graduation-cap"></i>
@@ -40,16 +40,19 @@
                             <i class="fa-solid fa-chart-pie me-1"></i> Dashboard
                         </a>
                     </li>
+                    <li class="nav-item"><a class="nav-link nav-link-custom {% if request.resolver_match.view_name == 'records:gpa_calculator' %}active{% endif %}" href="{% url 'records:gpa_calculator' %}"><i class="fa-solid fa-calculator me-1"></i> GPA Calculator</a></li>
+                    <li class="nav-item"><a class="nav-link nav-link-custom {% if request.resolver_match.view_name == 'records:semester_results' or request.resolver_match.view_name == 'records:term_results' %}active{% endif %}" href="{% url 'records:semester_results' %}"><i class="fa-solid fa-book-open me-1"></i> Semesters</a></li>
+                    {% if user.is_staff or user.srms_profile.role == 'faculty' %}<li class="nav-item"><a class="nav-link nav-link-custom {% if request.resolver_match.view_name == 'records:academic_setup' %}active{% endif %}" href="{% url 'records:academic_setup' %}"><i class="fa-solid fa-list-check me-1"></i> Academic Setup</a></li>{% endif %}
                     <li class="nav-item">
                         <a class="nav-link nav-link-custom {% if request.resolver_match.view_name == 'records:list_students' %}active{% endif %}" href="{% url 'records:list_students' %}">
                             <i class="fa-solid fa-users-viewfinder me-1"></i> Records
                         </a>
                     </li>
-                    <li class="nav-item">
+                    {% if user.is_staff or user.srms_profile.role == 'faculty' %}<li class="nav-item">
                         <a class="nav-link nav-link-custom {% if request.resolver_match.view_name == 'records:add_student' %}active{% endif %}" href="{% url 'records:add_student' %}">
                             <i class="fa-solid fa-user-plus me-1"></i> Add Student
                         </a>
-                    </li>
+                    </li>{% endif %}
                     <li class="nav-item">
                         <a class="nav-link nav-link-custom {% if request.resolver_match.view_name == 'records:search_student' %}active{% endif %}" href="{% url 'records:search_student' %}">
                             <i class="fa-solid fa-magnifying-glass me-1"></i> Search
@@ -58,6 +61,11 @@
                     <li class="nav-item">
                         <a class="nav-link nav-link-custom {% if request.resolver_match.view_name == 'records:result_summary' %}active{% endif %}" href="{% url 'records:result_summary' %}">
                             <i class="fa-solid fa-square-poll-vertical me-1"></i> Analytics
+                        </a>
+                    </li>
+                    <li class="nav-item">
+                        <a class="nav-link nav-link-custom {% if request.resolver_match.view_name == 'records:ai_assistant' %}active{% endif %}" href="{% url 'records:ai_assistant' %}">
+                            <i class="fa-solid fa-wand-magic-sparkles me-1"></i> Assistant
                         </a>
                     </li>
 
@@ -95,19 +103,19 @@
                         </button>
                         <ul class="dropdown-menu dropdown-menu-end" aria-labelledby="profileDropdown" style="min-width:200px">
                             <li class="px-3 py-2 border-bottom">
-                                <div class="fw-bold dropdown-header-title">Anuj Chandel</div>
-                                <div class="text-muted" style="font-size:0.75rem">Administrator</div>
+                                <div class="fw-bold dropdown-header-title">{{ user.get_full_name|default:user.username }}</div>
+                                <div class="text-muted" style="font-size:0.75rem">{% if user.is_staff %}Administrator{% else %}{{ user.srms_profile.get_role_display|default:'Account' }}{% endif %}</div>
                             </li>
                             <li><a class="dropdown-item" href="{% url 'records:dashboard' %}"><i class="fa-solid fa-chart-line me-2" style="width:16px"></i>Dashboard</a></li>
                             <li><a class="dropdown-item" href="{% url 'records:list_students' %}"><i class="fa-solid fa-users me-2" style="width:16px"></i>Records</a></li>
                             <li><hr class="dropdown-divider" style="margin:0.25rem 0"></li>
-                            <li><a class="dropdown-item text-danger" href="#"><i class="fa-solid fa-arrow-right-from-bracket me-2" style="width:16px"></i>Sign Out</a></li>
+                            <li><form method="post" action="{% url 'records:logout' %}">{% csrf_token %}<button class="dropdown-item text-danger" type="submit"><i class="fa-solid fa-arrow-right-from-bracket me-2" style="width:16px"></i>Sign Out</button></form></li>
                         </ul>
                     </li>
                 </ul>
             </div>
         </div>
-    </nav>
+    </nav>{% endif %}
 
     <!-- Main Content -->
     <main class="main-content">
@@ -137,7 +145,7 @@
     </main>
 
   <!-- Footer -->
-<footer class="py-4 mt-5 border-top">
+{% if user.is_authenticated %}<footer class="py-4 mt-5 border-top">
     <div class="container text-center">
 
         <h6 class="mb-2">
@@ -146,7 +154,7 @@
 
         <p class="mb-3 text-muted">
             Designed &amp; Developed by
-            <strong>Anuj Chandel</strong>
+            <strong>{{ user.get_full_name|default:user.username }}</strong>
         </p>
 
         <div class="d-flex justify-content-center gap-4 social-links">
@@ -172,7 +180,7 @@
         </div>
 
     </div>
-</footer>
+</footer>{% endif %}
 
     <!-- Back to Top -->
     <button id="back-to-top" class="btn btn-primary-custom rounded-circle shadow-lg position-fixed" style="bottom:24px;right:24px;z-index:1050" title="Back to top" aria-label="Scroll to top">

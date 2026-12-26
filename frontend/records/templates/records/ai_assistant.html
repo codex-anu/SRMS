@@ -1,0 +1,10 @@
+{% extends 'records/index.html' %}
+{% block title %}Academic Assistant - SRMS{% endblock %}
+{% block content %}
+<div class="row justify-content-center"><div class="col-lg-9">
+    <div class="d-flex align-items-center gap-3 mb-4"><span class="stat-icon"><i class="fa-solid fa-wand-magic-sparkles"></i></span><div><h1 class="h2 fw-bold mb-1">Academic Assistant</h1><p class="text-muted mb-0">Ask about group performance and practical improvement ideas.</p></div></div>
+    <div class="srms-card mb-4"><form method="post">{% csrf_token %}<label class="form-label form-label-custom" for="question">Your question</label><textarea class="form-control form-control-custom mb-3" id="question" name="question" rows="3" maxlength="1000" required placeholder="Which subject needs the most attention?"></textarea><button class="btn btn-primary-custom" type="submit"><i class="fa-solid fa-paper-plane me-1"></i> Get insight</button></form></div>
+    {% if answer %}<div class="srms-card"><h2 class="h5 fw-bold">Insight</h2><p class="mb-2">{{ answer }}</p><small class="text-muted">Source: {{ answer_source }}. This is guidance based on aggregate results, not an official grade decision.</small></div>{% endif %}
+    <p class="small text-muted mt-3">SRMS sends no names or student IDs to the AI provider. External AI is disabled unless explicitly configured and data sharing is enabled.</p>
+</div></div>
+{% endblock %}

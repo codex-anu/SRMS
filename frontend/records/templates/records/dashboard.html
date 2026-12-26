@@ -92,9 +92,9 @@
                 Quick Actions
             </h5>
             <div class="d-grid gap-2">
-                <a href="{% url 'records:add_student' %}" class="btn btn-primary-custom text-start py-2">
+                {% if user.is_staff or user.srms_profile.role == 'faculty' %}<a href="{% url 'records:add_student' %}" class="btn btn-primary-custom text-start py-2">
                     <i class="fa-solid fa-plus me-2"></i> Add New Student
-                </a>
+                </a>{% endif %}
                 <a href="{% url 'records:list_students' %}" class="btn btn-secondary-custom text-start py-2">
                     <i class="fa-solid fa-table-list me-2"></i> View All Records
                 </a>
@@ -102,9 +102,12 @@
                     <i class="fa-solid fa-chart-pie me-2"></i> Detailed Analytics
                 </a>
                 {% if total_students > 0 %}
-                    <a href="{% url 'records:export_results' %}" class="btn btn-secondary-custom text-start py-2">
+                    {% if user.is_staff or user.srms_profile.role == 'faculty' %}<a href="{% url 'records:export_results' %}" class="btn btn-secondary-custom text-start py-2">
                         <i class="fa-solid fa-file-arrow-down me-2"></i> Export Report
-                    </a>
+                    </a>{% endif %}
+                    {% if user.is_staff or user.srms_profile.role == 'faculty' %}<a href="{% url 'records:export_results_csv' %}" class="btn btn-secondary-custom text-start py-2">
+                        <i class="fa-solid fa-file-csv me-2"></i> Export CSV
+                    </a>{% endif %}
                 {% endif %}
             </div>
         </div>
